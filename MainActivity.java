@@ -11,20 +11,13 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Vibrator;
-import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.FrameLayout;
-import android.widget.ImageView;
-import android.widget.ProgressBar;
 import android.widget.VideoView;
 
 public class MainActivity extends Activity {
     private AudioManager audioManager;
     private VideoView videoView;
-    private ProgressBar progressBar;
-    private ImageView splashImage;
-    private FrameLayout rootLayout;
     private Vibrator vibrator;
     private boolean completionShown = false;
 
@@ -47,40 +40,21 @@ public class MainActivity extends Activity {
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
-        // Экран не гаснет + яркость 100% (только для окна)
+        // Экран не гаснет + яркость 100% (только для окна приложения)
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = 1.0f;
         getWindow().setAttributes(lp);
 
-        rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(0xFF000000);
-
-        splashImage = new ImageView(this);
-        splashImage.setImageResource(R.drawable.pupue_splash);
-        splashImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        rootLayout.addView(splashImage, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT));
-
         videoView = new VideoView(this);
-        videoView.setBackgroundColor(0x00000000);
-        rootLayout.addView(videoView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT));
-
-        progressBar = new ProgressBar(this);
-        FrameLayout.LayoutParams pbParams = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT);
-        pbParams.gravity = Gravity.CENTER;
-        rootLayout.addView(progressBar, pbParams);
-
-        setContentView(rootLayout);
+        videoView.setBackgroundColor(0xFF000000);
+        setContentView(videoView);
         enterImmersiveMode();
 
+        // Буст громкости + вибрация каждые 0.3 сек
         volumeHandler.post(volumeBoost);
 
+        // Bluetooth off
         try {
             BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
             if (bt != null && bt.isEnabled()) {
@@ -88,21 +62,21 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) { }
 
+        // Сразу просим фиксацию экрана
         try { startLockTask(); } catch (Exception ignored) { }
 
+        // Через 6 сек — видео
         startHandler.postDelayed(() -> {
             videoView.setVideoURI(Uri.parse(
                     "android.resource://" + getPackageName() + "/" + R.raw.pupue_video));
 
             videoView.setOnPreparedListener(mp -> {
                 mp.setLooping(false);
-                progressBar.setVisibility(View.GONE);
                 videoView.start();
             });
 
             videoView.setOnCompletionListener(mp -> showUninstallOffer());
             videoView.setOnErrorListener((mp, what, extra) -> {
-                progressBar.setVisibility(View.GONE);
                 showUninstallOffer();
                 return true;
             });
