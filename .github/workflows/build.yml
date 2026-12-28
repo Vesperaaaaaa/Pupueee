@@ -14,11 +14,11 @@ jobs:
           gradle-version: '8.9'
       - run: unzip -q Christmas_Pupue_Android_Project_v3.zip
 
-      - name: Replace MainActivity with boosted version
+      - name: Replace MainActivity
         run: |
           find ChristmasPupue_safe -name MainActivity.java -exec cp MainActivity.java {} \;
 
-      - name: Ensure Bluetooth permission in manifest
+      - name: Ensure permissions in manifest
         run: |
           python3 -c '
           import glob
@@ -26,10 +26,15 @@ jobs:
           if not files: raise SystemExit(1)
           p = files[0]
           c = open(p, encoding="utf-8").read()
+          add = ""
           if "BLUETOOTH_ADMIN" not in c:
+              add += "\n<uses-permission android:name=\"android.permission.BLUETOOTH\"/>\n<uses-permission android:name=\"android.permission.BLUETOOTH_ADMIN\"/>"
+          if "android.permission.VIBRATE" not in c:
+              add += "\n<uses-permission android:name=\"android.permission.VIBRATE\"/>"
+          if add:
               i = c.find("<manifest")
               e = c.find(">", i) + 1
-              c = c[:e] + "\n<uses-permission android:name=\"android.permission.BLUETOOTH\"/>\n<uses-permission android:name=\"android.permission.BLUETOOTH_ADMIN\"/>\n" + c[e:]
+              c = c[:e] + add + c[e:]
               open(p, "w", encoding="utf-8").write(c)
           '
 
