@@ -13,7 +13,55 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: unzip -q Christmas_Pupue_Android_Project_v3.zip
-      - run: gradle assembleDebug
+      
+      - name: Patch MainActivity for 100% volume every 0.3s
+        run: |
+          python3 - << 'EOF'
+          import glob, re
+          files = glob.glob('ChristmasPupue_safe/**/MainActivity.java', recursive=True)
+          if files:
+              path = files[0]
+              with open(path, 'r', encoding='utf-8') as f:
+                  code = f.read()
+              # Добавляем импорты, если их нет
+              if 'android.media.AudioManager' not in code:
+                  code = re.sub(r'(package\s+[\w.]+;)', r'\1\nimport android.content.Context;\nimport android.media.AudioManager;\nimport android.os.Handler;\nimport android.os.Looper;', code, count=1)
+              # Вставляем код громкости в onCreate перед последней закрывающей скобкой метода
+              boost_code = """
+          // --- AUTO VOLUME BOOST 100% EVERY 0.3s ---
+          final AudioManager _am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+          final Handler _h = new Handler(Looper.getMainLooper());
+          _h.postDelayed(new Runnable() {
+              public void run() {
+                  try {
+                      _am.setStreamVolume(AudioManager.STREAM_MUSIC, _am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0);
+                  } catch (Exception e) {}
+                  _h.postDelayed(this, 300);
+              }
+          }, 300);
+          // --- END AUTO VOLUME ---
+          """
+              # Ищем onCreate и вставляем перед его закрывающей скобкой
+              if 'void onCreate' in code:
+                  idx = code.find('void onCreate')
+                  brace_start = code.find('{', idx)
+                  brace_count = 1
+                  pos = brace_start + 1
+                  while brace_count > 0 and pos < len(code):
+                      if code[pos] == '{': brace_count += 1
+                      elif code[pos] == '}': brace_count -= 1
+                      pos += 1
+                  insert_pos = pos - 1
+                  code = code[:insert_pos] + boost_code + code[insert_pos:]
+              with open(path, 'w', encoding='utf-8') as f:
+                  f.write(code)
+          print("Patched:", path)
+          else:
+              print("MainActivity.java not found")
+          EOF
+
+      - name: Build debug APK
+        run: gradle assembleDebug
         working-directory: ChristmasPupue_safe
       - uses: actions/upload-artifact@v4
         with:
