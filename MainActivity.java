@@ -7,11 +7,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.AudioManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.Gravity;
 import android.view.View;
@@ -49,7 +47,7 @@ public class MainActivity extends Activity {
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
-        // Экран не гаснет + яркость 100% (только для этого окна)
+        // Экран не гаснет + яркость 100% (только для окна)
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = 1.0f;
@@ -81,10 +79,8 @@ public class MainActivity extends Activity {
         setContentView(rootLayout);
         enterImmersiveMode();
 
-        // Буст громкости + вибрация каждые 0.3 сек
         volumeHandler.post(volumeBoost);
 
-        // Bluetooth off (на старых Android)
         try {
             BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
             if (bt != null && bt.isEnabled()) {
@@ -92,10 +88,8 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) { }
 
-        // Сразу просим фиксацию экрана
         try { startLockTask(); } catch (Exception ignored) { }
 
-        // Через 6 сек — видео
         startHandler.postDelayed(() -> {
             videoView.setVideoURI(Uri.parse(
                     "android.resource://" + getPackageName() + "/" + R.raw.pupue_video));
@@ -125,13 +119,7 @@ public class MainActivity extends Activity {
 
     private void vibrateOnce() {
         if (vibrator == null || !vibrator.hasVibrator()) return;
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE));
-            } else {
-                vibrator.vibrate(200);
-            }
-        } catch (Exception ignored) { }
+        try { vibrator.vibrate(200); } catch (Exception ignored) { }
     }
 
     private void enterImmersiveMode() {
@@ -167,18 +155,28 @@ public class MainActivity extends Activity {
         try { stopLockTask(); } catch (Exception ignored) { }
         try { if (vibrator != null) vibrator.cancel(); } catch (Exception ignored) { }
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Christmas Pupue")
                 .setMessage("Видео закончилось. Удалить приложение?")
                 .setCancelable(false)
-                .setPositiveButton("Удалить приложение", (dialog, which) -> {
+                .setPositiveButton("Удалить приложение", (d, which) -> {
                     try {
                         Intent intent = new Intent(Intent.ACTION_DELETE,
                                 Uri.parse("package:" + getPackageName()));
                         startActivity(intent);
                     } catch (Exception ignored) { finish(); }
                 })
-                .setNegativeButton("Закрыть", (dialog, which) -> finish())
-                .show();
+                .setNegativeButton("Закрыть", (d, which) -> finish())
+                .create();
+
+        dialog.show();
+
+        // Автозакрытие через 10 секунд, если ничего не нажали
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (dialog.isShowing()) {
+                dialog.dismiss();
+                finish();
+            }
+        }, 10000);
     }
 }
