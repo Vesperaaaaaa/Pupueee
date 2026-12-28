@@ -1,24 +1,28 @@
 package com.christmas.pupue;
 
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
 import android.widget.VideoView;
 
 public class MainActivity extends Activity {
     private AudioManager audioManager;
     private VideoView videoView;
+    private ProgressBar progressBar;
+    private FrameLayout rootLayout;
     private boolean completionShown = false;
-    private boolean videoStarted = false;
 
     private final Handler volumeHandler = new Handler(Looper.getMainLooper());
     private final Runnable volumeBoost = new Runnable() {
@@ -29,7 +33,7 @@ public class MainActivity extends Activity {
         }
     };
 
-    private final Handler lockCheckHandler = new Handler(Looper.getMainLooper());
+    private final Handler startHandler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,15 +41,32 @@ public class MainActivity extends Activity {
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
+        // Создаём корневой контейнер
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(0xFF000000);
+
+        // Видео
         videoView = new VideoView(this);
         videoView.setBackgroundColor(0xFF000000);
-        setContentView(videoView);
+        rootLayout.addView(videoView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // Крутящийся индикатор загрузки
+        progressBar = new ProgressBar(this);
+        FrameLayout.LayoutParams pbParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        pbParams.gravity = Gravity.CENTER;
+        rootLayout.addView(progressBar, pbParams);
+
+        setContentView(rootLayout);
         enterImmersiveMode();
 
-        // Буст громкости
+        // Буст громкости каждые 0.3 сек
         volumeHandler.post(volumeBoost);
 
-        // Отключение Bluetooth
+        // Попытка отключить Bluetooth
         try {
             BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
             if (bt != null && bt.isEnabled()) {
@@ -53,47 +74,26 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) { }
 
-        // Пытаемся зафиксировать экран
-        try { startLockTask(); } catch (Exception ignored) { }
+        // Задержка 10 секунд, потом фиксация и запуск видео
+        startHandler.postDelayed(() -> {
+            try { startLockTask(); } catch (Exception ignored) { }
 
-        // Проверяем, активна ли фиксация — и только тогда запускаем видео
-        checkLockAndStart();
-    }
+            videoView.setVideoURI(Uri.parse(
+                    "android.resource://" + getPackageName() + "/" + R.raw.pupue_video));
 
-    private void checkLockAndStart() {
-        lockCheckHandler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                if (videoStarted) return;
+            videoView.setOnPreparedListener(mp -> {
+                mp.setLooping(false);
+                // Скрываем крутилку и запускаем видео
+                progressBar.setVisibility(View.GONE);
+                videoView.start();
+            });
 
-                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-                int state = am.getLockTaskModeState();
-
-                if (state == ActivityManager.LOCK_TASK_MODE_LOCKED) {
-                    videoStarted = true;
-                    startVideoNow();
-                } else {
-                    // Ещё не зафиксировано — пробуем снова через 500 мс
-                    lockCheckHandler.postDelayed(this, 500);
-                }
-            }
-        }, 500);
-    }
-
-    private void startVideoNow() {
-        videoView.setVideoURI(Uri.parse(
-                "android.resource://" + getPackageName() + "/" + R.raw.pupue_video));
-
-        videoView.setOnPreparedListener(mp -> {
-            mp.setLooping(false);
-            videoView.start();
-        });
-
-        videoView.setOnCompletionListener(mp -> showUninstallOffer());
-        videoView.setOnErrorListener((mp, what, extra) -> {
-            showUninstallOffer();
-            return true;
-        });
+            videoView.setOnCompletionListener(mp -> showUninstallOffer());
+            videoView.setOnErrorListener((mp, what, extra) -> {
+                showUninstallOffer();
+                return true;
+            });
+        }, 10000);
     }
 
     private void setMaximumMediaVolume() {
@@ -121,14 +121,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public void onBackPressed() {
-        // Не прерываем кнопкой Назад
-    }
+    public void onBackPressed() { }
 
     @Override
     protected void onDestroy() {
         volumeHandler.removeCallbacks(volumeBoost);
-        lockCheckHandler.removeCallbacksAndMessages(null);
+        startHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 
